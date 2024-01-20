@@ -1,0 +1,5 @@
+## Append samples of your project ##
+resources:
+- clickhouse_v1alpha1_clickhousekeeper.yaml
+- clickhouse_v1alpha1_clickhousekeeperconfig.yaml
+#+kubebuilder:scaffold:manifestskustomizesamples
