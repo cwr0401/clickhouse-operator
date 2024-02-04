@@ -7,6 +7,32 @@ rules:
 - apiGroups:
   - clickhouse.k8s.xjuzicloud.com
   resources:
+  - clickhousekeeperconfigs
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - clickhouse.k8s.xjuzicloud.com
+  resources:
+  - clickhousekeeperconfigs/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - clickhouse.k8s.xjuzicloud.com
+  resources:
+  - clickhousekeeperconfigs/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - clickhouse.k8s.xjuzicloud.com
+  resources:
   - clickhousekeepers
   verbs:
   - create

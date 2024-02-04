@@ -23,6 +23,14 @@ import (
 // EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
 
+type ConfigPhase string
+
+var (
+	Created  ConfigPhase = "created"
+	Unsynced ConfigPhase = "unsynced"
+	Ready    ConfigPhase = "ready"
+)
+
 // ClickHouseKeeperConfigSpec defines the desired state of ClickHouseKeeperConfig
 type ClickHouseKeeperConfigSpec struct {
 	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
@@ -68,10 +76,6 @@ type ClickHouseKeeperConfigSpec struct {
 	// Listen specified address.
 	// Default value "::", enable IPv4 and IPv6.
 	// listen_host
-	// +kubebuilder:validation:UniqueItems=true
-	// +kubebuilder:default={"::"}
-	// +optional
-	// ListenHost []string `json:"listenHost,omitempty"`
 
 	// Enable listen on IPv6 addresses
 	// Default value false, disable IPv6.
@@ -89,13 +93,11 @@ type ClickHouseKeeperConfigSpec struct {
 	// ssl server configuration.
 	// +optional
 	OpenSSL OpenSSL `json:"openSSL,omitempty"`
-
 }
 
 type KeeperServerConfig struct {
 	// force_recovery
-	// 
-
+	//
 
 	// Port for a client to connect (default for ZooKeeper is 2181).
 	TcpPort uint `json:"tcpPort,omitempty"`
@@ -270,12 +272,26 @@ type CoordinationSettings struct {
 type ClickHouseKeeperConfigStatus struct {
 	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
 	// Important: Run "make" to regenerate code after modifying this file
+
+	ReferenceCount int32 `json:"referenceCount,omitempty"`
+
+	ConfigMapName string `json:"configMapName,omitempty"`
+
+	Phase ConfigPhase `json:"phase,omitempty"`
+
+	LastSyncedTime metav1.Time `json:"lastSyncedTime,omitempty"`
+}
+
+func (s *ClickHouseKeeperConfigStatus) Immutable() bool {
+	return s.ReferenceCount != 0
 }
 
 //+kubebuilder:object:root=true
 //+kubebuilder:subresource:status
 
 // ClickHouseKeeperConfig is the Schema for the clickhousekeeperconfigs API
+// +kubebuilder:resource:path=clickhousekeeperconfig,scope=Namespaced,shortName=chkc,singular=clickhousekeeperconfig
+// +kubebuilder:printcolumn:name="ref",type="int32",JSONPath=".status.referenceCount",description="Count of ClickHouseKeeper which referenced this ClickHouseKeeperConfig"
 type ClickHouseKeeperConfig struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

@@ -1,5 +1,5 @@
 /*
-Copyright 2022 chenweiran.
+Copyright 2024 cwr0401.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -16,17 +16,62 @@ limitations under the License.
 
 package v1alpha1
 
-import (
-	"github.com/cwr0401/clickhouse-operator/models/config"
+type LoggerLevel string
+
+const (
+	LoggerLevelNone        LoggerLevel = "none"
+	LoggerLevelFatal       LoggerLevel = "fatal"
+	LoggerLevelCritical    LoggerLevel = "critical"
+	LoggerLevelError       LoggerLevel = "error"
+	LoggerLevelWarning     LoggerLevel = "warning"
+	LoggerLevelNotice      LoggerLevel = "notice"
+	LoggerLevelInformation LoggerLevel = "information"
+	LoggerLevelDebug       LoggerLevel = "debug"
+	LoggerLevelTrace       LoggerLevel = "trace"
 )
 
-type Logger struct {
+type OpenSSLVerificationMode string
+
+const (
+	MethodRelaxed OpenSSLVerificationMode = "relaxed"
+	MethodStrict  OpenSSLVerificationMode = "strict"
+	MethodOnce    OpenSSLVerificationMode = "once"
+	MethodNone    OpenSSLVerificationMode = "none"
+)
+
+type CertificateHandler string
+
+const (
+	ConsoleCertificateHandler CertificateHandler = "ConsoleCertificateHandler"
+	AcceptCertificateHandler  CertificateHandler = "AcceptCertificateHandler"
+	RejectCertificateHandler  CertificateHandler = "RejectCertificateHandler"
+)
+
+type KeyPassphraseHandler string
+
+const (
+	KeyConsoleHandler KeyPassphraseHandler = "KeyConsoleHandler"
+	KeyFileHandler    KeyPassphraseHandler = "KeyFileHandler"
+)
+
+type SSLProtocolName string
+
+const (
+	ProtoSSLv2  SSLProtocolName = "sslv2"
+	ProtoSSLv3  SSLProtocolName = "sslv3"
+	ProtoTLSv1  SSLProtocolName = "tlsv1"
+	ProtoTLSv11 SSLProtocolName = "tlsv1_1"
+	ProtoTLSv12 SSLProtocolName = "tlsv1_2"
+	ProtoTLSv13 SSLProtocolName = "tlsv1_3"
+)
+
+type LoggerConfig struct {
 	// Logger level.
 	// Possible levels: none (turns off logging)、fatal、critical、error、warning、notice、information、debug、trace.
 	// +kubebuilder:validation:Enum=none;fatal;critical;error;warning;notice;information;debug;trace
 	// +kubebuilder:default=information
 	// +optional
-	Level config.LoggerLevel `json:"level,omitempty"`
+	Level LoggerLevel `json:"level,omitempty"`
 
 	// Clickhouse Keeper log file path.
 	// Default is "/var/log/clickhouse-keeper/clickhouse-keeper.log"
@@ -272,7 +317,7 @@ type OpenSSLConfig struct {
 	// Default is "".
 	// +kubebuilder:validation:Enum=sslv2;sslv3;tlsv1;tlsv1_1;tlsv1_2;tlsv1_3
 	// +optional
-	DisableProtocols []config.SSLProtocolName `json:"disableProtocols,omitempty"`
+	DisableProtocols []SSLProtocolName `json:"disableProtocols,omitempty"`
 
 	// Preferred server ciphers on the client.
 	// Default is false.
@@ -288,14 +333,14 @@ type OpenSSLConfig struct {
 type InvalidCertificateHandler struct {
 	// Default is `ConsoleCertificateHandler`
 	// +optional
-	Name config.CertificateHandler `json:"name,omitempty"`
+	Name CertificateHandler `json:"name,omitempty"`
 }
 
 type PrivateKeyPassphraseHandler struct {
 	// Name of the PrivateKeyPassphraseHandler subclass.
 	// Default is `KeyConsoleHandler`.
 	// +optional
-	Name config.KeyPassphraseHandler `json:"name,omitempty"`
+	Name KeyPassphraseHandler `json:"name,omitempty"`
 
 	// Options for the PrivateKeyPassphraseHandler subclass.
 	// +optional

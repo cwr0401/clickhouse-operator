@@ -34,9 +34,9 @@ spec:
           spec:
             description: ClickHouseKeeperSpec defines the desired state of ClickHouseKeeper
             properties:
-              foo:
-                description: Foo is an example field of ClickHouseKeeper. Edit clickhousekeeper_types.go
-                  to remove/update
+              configuration:
+                description: Configuration is the configuration for the ClickHouseKeeper
+                  cluster.
                 type: string
             type: object
           status:

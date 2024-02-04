@@ -18,13 +18,31 @@ package controller
 
 import (
 	"context"
+	"reflect"
+	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"k8s.io/apimachinery/pkg/types"
+
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	clickhousev1alpha1 "github.com/cwr0401/clickhouse-operator/api/v1alpha1"
+	keeperconfig "github.com/cwr0401/clickhouse-operator/pkg/keeper/config"
+	"github.com/cwr0401/clickhouse-operator/pkg/util/random"
+	"github.com/cwr0401/clickhouse-operator/pkg/util/result"
+)
+
+var (
+	setupLog = ctrl.Log.WithName("setup")
 )
 
 // ClickHouseKeeperConfigReconciler reconciles a ClickHouseKeeperConfig object
@@ -47,16 +65,158 @@ type ClickHouseKeeperConfigReconciler struct {
 // For more details, check Reconcile and its Result here:
 // - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.16.3/pkg/reconcile
 func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	_ = log.FromContext(ctx)
+	rlog := log.FromContext(ctx).WithValues("namespace", req.Namespace, "name", req.Name)
 
 	// TODO(user): your logic here
 
-	return ctrl.Result{}, nil
+	// Get ClickHouseKeeperConfig Instance
+	chkc := &clickhousev1alpha1.ClickHouseKeeperConfig{}
+	if err := r.Get(ctx, req.NamespacedName, chkc); err != nil {
+		if k8serrors.IsNotFound(err) {
+			rlog.Info("ClickHouseKeeperConfig not found.")
+			return result.OK()
+		}
+		rlog.Error(err, "Failed to get ClickHouseKeeperConfig, will requue after a short time.")
+
+		return ctrl.Result{RequeueAfter: time.Millisecond * 100}, err
+	}
+
+	// Get ClickHouseKeeper List
+	chkList := &clickhousev1alpha1.ClickHouseKeeperList{}
+	if err := r.List(ctx, chkList, client.MatchingFields{"abc": chkc.GetName()}); err != nil {
+		rlog.Error(err, "Failed to list ClickHouseKeeperList, will requue after a short time.")
+		return result.Failed()
+	}
+
+	chkc.Status.ReferenceCount = int32(len(chkList.Items))
+
+	err := r.reconcileConfigMap(ctx, chkc)
+
+	// Update Status
+	if err := r.Status().Update(ctx, chkc); err != nil {
+		rlog.Error(err, "Failed Update ClickHouseKeeperConfig Status, will requeue after a short time.")
+		return result.Failed()
+	}
+
+	if err == nil {
+		return result.OK()
+	} else {
+		rlog.Error(err, "Failed Update ClickHouseK")
+		return result.Failed()
+	}
+}
+
+func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Context, chkc *clickhousev1alpha1.ClickHouseKeeperConfig) error {
+	rlog := log.FromContext(ctx).WithValues("namespace", chkc.GetNamespace(), "name", chkc.GetName())
+	cm := &corev1.ConfigMap{}
+	cmc := configMapController{
+		Scheme:           r.Scheme,
+		Client:           r.Client,
+		chkc:             chkc,
+		extraLabels:      make(map[string]string),
+		extraAnnotations: make(map[string]string),
+		logger:           rlog,
+	}
+
+	// ClickHouseKeeperConfig Status ConfigMapName is empty
+	if chkc.Status.ConfigMapName == "" {
+		chkc.Status.ConfigMapName = chkc.GetName()
+	}
+	if err := r.Get(ctx, types.NamespacedName{Namespace: chkc.Namespace, Name: chkc.Status.ConfigMapName}, cm); err != nil {
+
+		// ConfingMap not found, maybe not created, maybe had been deleted
+		if k8serrors.IsNotFound(err) {
+			cmc.configMap = &corev1.ConfigMap{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      chkc.Status.ConfigMapName,
+					Namespace: chkc.Namespace,
+				},
+			}
+			chkc.Status.Phase = clickhousev1alpha1.Created
+		} else {
+			return err
+		}
+
+	} else {
+		// 判断获取到的 ConfigMap 是否有关系
+		ors := cm.GetOwnerReferences()
+		if len(ors) == 1 && *ors[0].Controller && ors[0].Name == chkc.Name && ors[0].UID == chkc.UID {
+			// This ConfigMap is the ClickHouseKeeperConfig
+			//
+			equal, err := keeperconfig.CompareKeeperConfigSpecAndConfigMap(chkc.Spec, cm)
+			if err != nil {
+				return err
+			}
+			if equal {
+				return nil
+			}
+			// 需要更新 ConfigMap
+			if chkc.Status.ReferenceCount == 0 {
+				cmc.configMap = cm
+				chkc.Status.Phase = clickhousev1alpha1.Unsynced
+			} else {
+				// 不能更新 ConfigMap, 只更新 Status
+				chkc.Status.Phase = clickhousev1alpha1.Unsynced
+				err = r.Status().Update(ctx, chkc)
+				if err != nil {
+					rlog.Error(err, "Failed Update ClickHouseKeeperConfig Status, will requeue after a short time.")
+					return err
+				}
+				return nil
+			}
+		} else {
+			// 没关系，那就要创建一个新的
+			chkc.Status.ConfigMapName = chkc.GetName() + random.RandomString(8)
+			cmc.configMap = &corev1.ConfigMap{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      chkc.Status.ConfigMapName,
+					Namespace: chkc.Namespace,
+				},
+			}
+			chkc.Status.Phase = clickhousev1alpha1.Created
+		}
+	}
+
+	err := cmc.CreateOrUpdate(ctx)
+	if err != nil {
+		rlog.Error(err, "Failed Create ClickHouseKeeperConfig ConfigMap, will requeue after a short time.")
+		return err
+	}
+	return nil
 }
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *ClickHouseKeeperConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&clickhousev1alpha1.ClickHouseKeeperConfig{}).
+		Owns(&corev1.ConfigMap{}, builder.WithPredicates(predicate.Funcs{
+			CreateFunc: func(ce event.CreateEvent) bool {
+				return false
+			},
+			DeleteFunc: func(de event.DeleteEvent) bool {
+				return true
+			},
+			UpdateFunc: func(ue event.UpdateEvent) bool {
+				if ue.ObjectNew.GetResourceVersion() == ue.ObjectOld.GetResourceVersion() {
+					setupLog.Info("")
+					return false
+				}
+				if !reflect.DeepEqual(
+					ue.ObjectNew.(*corev1.ConfigMap).BinaryData,
+					ue.ObjectOld.(*corev1.ConfigMap).BinaryData,
+				) {
+					setupLog.Info("")
+					return true
+				}
+				if !reflect.DeepEqual(
+					ue.ObjectNew.(*corev1.ConfigMap).Data,
+					ue.ObjectOld.(*corev1.ConfigMap).Data,
+				) {
+					setupLog.Info("")
+					return true
+				}
+				return ue.ObjectNew.(*corev1.ConfigMap).Immutable != ue.ObjectOld.(*corev1.ConfigMap).Immutable
+			},
+		})).
 		Complete(r)
 }
