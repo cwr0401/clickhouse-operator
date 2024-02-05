@@ -20,7 +20,7 @@ spec:
     - description: Count of ClickHouseKeeper which referenced this ClickHouseKeeperConfig
       jsonPath: .status.referenceCount
       name: ref
-      type: int32
+      type: integer
     name: v1alpha1
     schema:
       openAPIV3Schema:

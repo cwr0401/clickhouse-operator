@@ -2,7 +2,9 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -47,10 +49,13 @@ func (cc *configMapController) CreateOrUpdate(ctx context.Context) error {
 
 	annotations := make(map[string]string)
 	for k, v := range cc.chkc.Annotations {
-		labels[k] = v
+		if strings.HasPrefix(v, "kubectl.kubernetes.io") {
+			continue
+		}
+		annotations[k] = v
 	}
 	for k, v := range cc.extraAnnotations {
-		labels[k] = v
+		annotations[k] = v
 	}
 	if len(annotations) > 0 {
 		cc.configMap.SetAnnotations(annotations)
@@ -61,12 +66,17 @@ func (cc *configMapController) CreateOrUpdate(ctx context.Context) error {
 		return err
 	}
 
+	immutable := true
+	cc.configMap.Immutable = &immutable
+	
 	switch cc.chkc.Status.Phase {
 	case clickhousev1alpha1.Created:
 		if err := ctrl.SetControllerReference(cc.chkc, cc.configMap, cc.Scheme); err != nil {
 			cc.logger.Error(err, "Failed to SetControllerReference.")
 			return err
 		}
+		aaa, _ := json.Marshal(cc.configMap)
+		cc.logger.Info("EEEEEEEEEE", "AAAAAA", string(aaa))
 		if err = cc.Create(ctx, cc.configMap, cc.createOptions...); err != nil {
 			cc.logger.Error(err, "Failed Create ClickHouseKeeperConfig owned ConfigMap.")
 			return err

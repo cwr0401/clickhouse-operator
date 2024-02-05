@@ -19,7 +19,6 @@ package controller
 import (
 	"context"
 	"reflect"
-	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -34,6 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 
 	clickhousev1alpha1 "github.com/cwr0401/clickhouse-operator/api/v1alpha1"
 	keeperconfig "github.com/cwr0401/clickhouse-operator/pkg/keeper/config"
@@ -65,7 +65,7 @@ type ClickHouseKeeperConfigReconciler struct {
 // For more details, check Reconcile and its Result here:
 // - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.16.3/pkg/reconcile
 func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	rlog := log.FromContext(ctx).WithValues("namespace", req.Namespace, "name", req.Name)
+	rlog := log.FromContext(ctx)
 
 	// TODO(user): your logic here
 
@@ -73,28 +73,36 @@ func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ct
 	chkc := &clickhousev1alpha1.ClickHouseKeeperConfig{}
 	if err := r.Get(ctx, req.NamespacedName, chkc); err != nil {
 		if k8serrors.IsNotFound(err) {
-			rlog.Info("ClickHouseKeeperConfig not found.")
+			rlog.Info("CHKC not found")
 			return result.OK()
 		}
-		rlog.Error(err, "Failed to get ClickHouseKeeperConfig, will requue after a short time.")
+		rlog.Error(err, "Requeue because of failed to get CHKC")
 
-		return ctrl.Result{RequeueAfter: time.Millisecond * 100}, err
+		return result.Failed()
+	}
+
+	// if this ClickHouseKeeperConfig has since been deleted
+	if chkc.DeletionTimestamp != nil {
+		return result.OK()
 	}
 
 	// Get ClickHouseKeeper List
 	chkList := &clickhousev1alpha1.ClickHouseKeeperList{}
-	if err := r.List(ctx, chkList, client.MatchingFields{"abc": chkc.GetName()}); err != nil {
-		rlog.Error(err, "Failed to list ClickHouseKeeperList, will requue after a short time.")
+	// client.MatchingFields{"spec.configuration": chkc.GetName()}
+	if err := r.List(ctx, chkList); err != nil {
+		rlog.Error(err, "Requeue because of failed to list CHKList.")
 		return result.Failed()
 	}
 
 	chkc.Status.ReferenceCount = int32(len(chkList.Items))
 
+	rlog.Info("EEEEEEEEEEEEEEEEEEEEEE", "ReferenceCount", chkc.Status.ReferenceCount)
+
 	err := r.reconcileConfigMap(ctx, chkc)
 
 	// Update Status
 	if err := r.Status().Update(ctx, chkc); err != nil {
-		rlog.Error(err, "Failed Update ClickHouseKeeperConfig Status, will requeue after a short time.")
+		rlog.Error(err, "Requeue because of failed to Update CHKC Status")
 		return result.Failed()
 	}
 
@@ -107,7 +115,7 @@ func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ct
 }
 
 func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Context, chkc *clickhousev1alpha1.ClickHouseKeeperConfig) error {
-	rlog := log.FromContext(ctx).WithValues("namespace", chkc.GetNamespace(), "name", chkc.GetName())
+	rlog := log.FromContext(ctx)
 	cm := &corev1.ConfigMap{}
 	cmc := configMapController{
 		Scheme:           r.Scheme,
@@ -189,6 +197,9 @@ func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Contex
 func (r *ClickHouseKeeperConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&clickhousev1alpha1.ClickHouseKeeperConfig{}).
+		Watches(&clickhousev1alpha1.ClickHouseKeeper{}, handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []ctrl.Request {
+			return nil
+		})).
 		Owns(&corev1.ConfigMap{}, builder.WithPredicates(predicate.Funcs{
 			CreateFunc: func(ce event.CreateEvent) bool {
 				return false

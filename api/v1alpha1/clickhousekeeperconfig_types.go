@@ -291,7 +291,7 @@ func (s *ClickHouseKeeperConfigStatus) Immutable() bool {
 
 // ClickHouseKeeperConfig is the Schema for the clickhousekeeperconfigs API
 // +kubebuilder:resource:path=clickhousekeeperconfig,scope=Namespaced,shortName=chkc,singular=clickhousekeeperconfig
-// +kubebuilder:printcolumn:name="ref",type="int32",JSONPath=".status.referenceCount",description="Count of ClickHouseKeeper which referenced this ClickHouseKeeperConfig"
+// +kubebuilder:printcolumn:name="ref",type="integer",JSONPath=".status.referenceCount",description="Count of ClickHouseKeeper which referenced this ClickHouseKeeperConfig"
 type ClickHouseKeeperConfig struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
