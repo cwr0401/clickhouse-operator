@@ -31,9 +31,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
-	"sigs.k8s.io/controller-runtime/pkg/handler"
 
 	clickhousev1alpha1 "github.com/cwr0401/clickhouse-operator/api/v1alpha1"
 	keeperconfig "github.com/cwr0401/clickhouse-operator/pkg/keeper/config"
@@ -76,7 +76,7 @@ func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ct
 			rlog.Info("CHKC not found")
 			return result.OK()
 		}
-		rlog.Error(err, "Requeue because of failed to get CHKC")
+		rlog.Error(err, "Requeue because get CHKC failure")
 
 		return result.Failed()
 	}
@@ -90,7 +90,7 @@ func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ct
 	chkList := &clickhousev1alpha1.ClickHouseKeeperList{}
 	// client.MatchingFields{"spec.configuration": chkc.GetName()}
 	if err := r.List(ctx, chkList); err != nil {
-		rlog.Error(err, "Requeue because of failed to list CHKList.")
+		rlog.Error(err, "Requeue because list CHK failure")
 		return result.Failed()
 	}
 
@@ -197,37 +197,67 @@ func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Contex
 func (r *ClickHouseKeeperConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&clickhousev1alpha1.ClickHouseKeeperConfig{}).
-		Watches(&clickhousev1alpha1.ClickHouseKeeper{}, handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []ctrl.Request {
-			return nil
-		})).
-		Owns(&corev1.ConfigMap{}, builder.WithPredicates(predicate.Funcs{
-			CreateFunc: func(ce event.CreateEvent) bool {
-				return false
-			},
-			DeleteFunc: func(de event.DeleteEvent) bool {
-				return true
-			},
-			UpdateFunc: func(ue event.UpdateEvent) bool {
-				if ue.ObjectNew.GetResourceVersion() == ue.ObjectOld.GetResourceVersion() {
-					setupLog.Info("")
+		Watches(
+			&clickhousev1alpha1.ClickHouseKeeper{},
+			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []ctrl.Request {
+				chk, ok := o.(*clickhousev1alpha1.ClickHouseKeeper)
+				if !ok {
+					setupLog.Info("Failed to get ClickHouseKeeper")
+				}
+				if chk.Spec.Configuration != "" {
+					return []ctrl.Request{
+						{
+							NamespacedName: types.NamespacedName{Namespace: o.GetNamespace(), Name: chk.Spec.Configuration},
+						},
+					}
+				}
+				return nil
+			}),
+			builder.WithPredicates(
+				predicate.Funcs{
+					CreateFunc: func(ce event.CreateEvent) bool {
+						return true
+					},
+					DeleteFunc: func(de event.DeleteEvent) bool {
+						return true
+					},
+					UpdateFunc: func(ue event.UpdateEvent) bool {
+						return ue.ObjectNew.(*clickhousev1alpha1.ClickHouseKeeper).Spec.Configuration !=
+							ue.ObjectOld.(*clickhousev1alpha1.ClickHouseKeeper).Spec.Configuration
+					},
+				},
+			),
+		).
+		Owns(
+			&corev1.ConfigMap{},
+			builder.WithPredicates(predicate.Funcs{
+				CreateFunc: func(ce event.CreateEvent) bool {
 					return false
-				}
-				if !reflect.DeepEqual(
-					ue.ObjectNew.(*corev1.ConfigMap).BinaryData,
-					ue.ObjectOld.(*corev1.ConfigMap).BinaryData,
-				) {
-					setupLog.Info("")
+				},
+				DeleteFunc: func(de event.DeleteEvent) bool {
 					return true
-				}
-				if !reflect.DeepEqual(
-					ue.ObjectNew.(*corev1.ConfigMap).Data,
-					ue.ObjectOld.(*corev1.ConfigMap).Data,
-				) {
-					setupLog.Info("")
-					return true
-				}
-				return ue.ObjectNew.(*corev1.ConfigMap).Immutable != ue.ObjectOld.(*corev1.ConfigMap).Immutable
-			},
-		})).
+				},
+				UpdateFunc: func(ue event.UpdateEvent) bool {
+					if ue.ObjectNew.GetResourceVersion() == ue.ObjectOld.GetResourceVersion() {
+						setupLog.Info("")
+						return false
+					}
+					if !reflect.DeepEqual(
+						ue.ObjectNew.(*corev1.ConfigMap).BinaryData,
+						ue.ObjectOld.(*corev1.ConfigMap).BinaryData,
+					) {
+						setupLog.Info("")
+						return true
+					}
+					if !reflect.DeepEqual(
+						ue.ObjectNew.(*corev1.ConfigMap).Data,
+						ue.ObjectOld.(*corev1.ConfigMap).Data,
+					) {
+						setupLog.Info("")
+						return true
+					}
+					return ue.ObjectNew.(*corev1.ConfigMap).Immutable != ue.ObjectOld.(*corev1.ConfigMap).Immutable
+				},
+			})).
 		Complete(r)
 }

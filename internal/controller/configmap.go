@@ -68,7 +68,7 @@ func (cc *configMapController) CreateOrUpdate(ctx context.Context) error {
 
 	immutable := true
 	cc.configMap.Immutable = &immutable
-	
+
 	switch cc.chkc.Status.Phase {
 	case clickhousev1alpha1.Created:
 		if err := ctrl.SetControllerReference(cc.chkc, cc.configMap, cc.Scheme); err != nil {
