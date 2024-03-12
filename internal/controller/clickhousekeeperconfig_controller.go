@@ -89,7 +89,7 @@ func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ct
 	// Get ClickHouseKeeper List
 	chkList := &clickhousev1alpha1.ClickHouseKeeperList{}
 	// client.MatchingFields{"spec.configuration": chkc.GetName()}
-	if err := r.List(ctx, chkList); err != nil {
+	if err := r.List(ctx, chkList, client.MatchingFields{"spec.configuration": chkc.GetName()}); err != nil {
 		rlog.Error(err, "Requeue because list CHK failure")
 		return result.Failed()
 	}
@@ -195,6 +195,16 @@ func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Contex
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *ClickHouseKeeperConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	mgr.GetCache().IndexField(context.Background(), &clickhousev1alpha1.ClickHouseKeeper{}, "spec.configuration", func(o client.Object) []string {
+		var res []string
+		chk := o.(*clickhousev1alpha1.ClickHouseKeeper)
+		if chk.Spec.Configuration != "" {
+			res = append(res, chk.Spec.Configuration)
+		} else {
+			res = append(res, "default")
+		}
+		return res
+	})
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&clickhousev1alpha1.ClickHouseKeeperConfig{}).
 		Watches(
