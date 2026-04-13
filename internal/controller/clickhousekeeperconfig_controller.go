@@ -195,6 +195,7 @@ func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Contex
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *ClickHouseKeeperConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	// Add "spec.configuration" field index.
 	mgr.GetCache().IndexField(context.Background(), &clickhousev1alpha1.ClickHouseKeeper{}, "spec.configuration", func(o client.Object) []string {
 		var res []string
 		chk := o.(*clickhousev1alpha1.ClickHouseKeeper)
