@@ -37,6 +37,7 @@ import (
 
 	clickhousev1alpha1 "github.com/cwr0401/clickhouse-operator/api/v1alpha1"
 	keeperconfig "github.com/cwr0401/clickhouse-operator/pkg/keeper/config"
+	constants "github.com/cwr0401/clickhouse-operator/pkg/util/constants"
 	"github.com/cwr0401/clickhouse-operator/pkg/util/random"
 	"github.com/cwr0401/clickhouse-operator/pkg/util/result"
 )
@@ -63,7 +64,7 @@ type ClickHouseKeeperConfigReconciler struct {
 // the user.
 //
 // For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.16.3/pkg/reconcile
+// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.19.0/pkg/reconcile
 func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	rlog := log.FromContext(ctx)
 
@@ -73,7 +74,7 @@ func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ct
 	chkc := &clickhousev1alpha1.ClickHouseKeeperConfig{}
 	if err := r.Get(ctx, req.NamespacedName, chkc); err != nil {
 		if k8serrors.IsNotFound(err) {
-			rlog.Info("CHKC not found")
+			rlog.Error(err, "CHKC not found")
 			return result.OK()
 		}
 		rlog.Error(err, "Requeue because get CHKC failure")
@@ -94,11 +95,20 @@ func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ct
 		return result.Failed()
 	}
 
+	// Update ReferenceCount
 	chkc.Status.ReferenceCount = int32(len(chkList.Items))
 
-	rlog.Info("EEEEEEEEEEEEEEEEEEEEEE", "ReferenceCount", chkc.Status.ReferenceCount)
-
-	err := r.reconcileConfigMap(ctx, chkc)
+	// reconcileConfigMap will update the chkc.Status as needed
+	done, err := r.reconcileConfigMap(ctx, chkc)
+	if done {
+		// Status was already updated in reconcileConfigMap
+		if err == nil {
+			return result.OK()
+		} else {
+			rlog.Error(err, "Failed Update CHKC")
+			return result.Failed()
+		}
+	}
 
 	// Update Status
 	if err := r.Status().Update(ctx, chkc); err != nil {
@@ -109,14 +119,16 @@ func (r *ClickHouseKeeperConfigReconciler) Reconcile(ctx context.Context, req ct
 	if err == nil {
 		return result.OK()
 	} else {
-		rlog.Error(err, "Failed Update ClickHouseK")
+		rlog.Error(err, "Failed Update CHKC")
 		return result.Failed()
 	}
 }
 
-func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Context, chkc *clickhousev1alpha1.ClickHouseKeeperConfig) error {
+func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Context, chkc *clickhousev1alpha1.ClickHouseKeeperConfig) (bool, error) {
 	rlog := log.FromContext(ctx)
 	cm := &corev1.ConfigMap{}
+
+	// Create local ConfigMap Controller
 	cmc := configMapController{
 		Scheme:           r.Scheme,
 		Client:           r.Client,
@@ -126,13 +138,13 @@ func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Contex
 		logger:           rlog,
 	}
 
-	// ClickHouseKeeperConfig Status ConfigMapName is empty
+	// ClickHouseKeeperConfig Status ConfigMapName is empty, use ClickHouseKeeperConfig Name as ConfigMap Name.
 	if chkc.Status.ConfigMapName == "" {
 		chkc.Status.ConfigMapName = chkc.GetName()
 	}
-	if err := r.Get(ctx, types.NamespacedName{Namespace: chkc.Namespace, Name: chkc.Status.ConfigMapName}, cm); err != nil {
 
-		// ConfingMap not found, maybe not created, maybe had been deleted
+	if err := r.Get(ctx, types.NamespacedName{Namespace: chkc.Namespace, Name: chkc.Status.ConfigMapName}, cm); err != nil {
+		// ConfigMap not found, maybe not created, maybe had been deleted
 		if k8serrors.IsNotFound(err) {
 			cmc.configMap = &corev1.ConfigMap{
 				ObjectMeta: metav1.ObjectMeta{
@@ -142,35 +154,53 @@ func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Contex
 			}
 			chkc.Status.Phase = clickhousev1alpha1.Created
 		} else {
-			return err
+			return false, err
 		}
-
 	} else {
 		// 判断获取到的 ConfigMap 是否有关系
 		ors := cm.GetOwnerReferences()
-		if len(ors) == 1 && *ors[0].Controller && ors[0].Name == chkc.Name && ors[0].UID == chkc.UID {
-			// This ConfigMap is the ClickHouseKeeperConfig
-			//
-			equal, err := keeperconfig.CompareKeeperConfigSpecAndConfigMap(chkc.Spec, cm)
-			if err != nil {
-				return err
-			}
-			if equal {
-				return nil
-			}
-			// 需要更新 ConfigMap
-			if chkc.Status.ReferenceCount == 0 {
-				cmc.configMap = cm
-				chkc.Status.Phase = clickhousev1alpha1.Unsynced
-			} else {
-				// 不能更新 ConfigMap, 只更新 Status
-				chkc.Status.Phase = clickhousev1alpha1.Unsynced
-				err = r.Status().Update(ctx, chkc)
-				if err != nil {
-					rlog.Error(err, "Failed Update ClickHouseKeeperConfig Status, will requeue after a short time.")
-					return err
+		if len(ors) == 1 && ors[0].Controller != nil && *ors[0].Controller && ors[0].Name == chkc.Name && ors[0].UID == chkc.UID {
+			// This ConfigMap is owned by this ClickHouseKeeperConfig
+
+			// Check for drift: verify managed labels/annotations are intact
+			if drift := r.detectConfigMapDrift(cm, chkc); drift {
+				rlog.Info("ConfigMap drift detected, will restore", "configmap", cm.Name)
+				// If drift detected and no references, restore immediately
+				if chkc.Status.ReferenceCount == 0 {
+					cmc.configMap = cm
+					chkc.Status.Phase = clickhousev1alpha1.Unsynced
+				} else {
+					chkc.Status.Phase = clickhousev1alpha1.Unsynced
+					err = r.Status().Update(ctx, chkc)
+					if err != nil {
+						rlog.Error(err, "Failed Update ClickHouseKeeperConfig Status on drift detection")
+						return false, err
+					}
+					return true, nil // status already updated
 				}
-				return nil
+			} else {
+				// No drift, check if spec matches
+				equal, err := keeperconfig.CompareKeeperConfigSpecAndConfigMap(chkc.Spec, cm)
+				if err != nil {
+					return false, err
+				}
+				if equal {
+					return false, nil
+				}
+				// 需要更新 ConfigMap
+				if chkc.Status.ReferenceCount == 0 {
+					cmc.configMap = cm
+					chkc.Status.Phase = clickhousev1alpha1.Unsynced
+				} else {
+					// 不能更新 ConfigMap, 只更新 Status
+					chkc.Status.Phase = clickhousev1alpha1.Unsynced
+					err = r.Status().Update(ctx, chkc)
+					if err != nil {
+						rlog.Error(err, "Failed Update ClickHouseKeeperConfig Status, will requeue after a short time.")
+						return false, err
+					}
+					return true, nil // status already updated
+				}
 			}
 		} else {
 			// 没关系，那就要创建一个新的
@@ -188,9 +218,43 @@ func (r *ClickHouseKeeperConfigReconciler) reconcileConfigMap(ctx context.Contex
 	err := cmc.CreateOrUpdate(ctx)
 	if err != nil {
 		rlog.Error(err, "Failed Create ClickHouseKeeperConfig ConfigMap, will requeue after a short time.")
-		return err
+		return false, err
 	}
-	return nil
+
+	// 设置正确的 ConfigMap 名称到状态中
+	if cmc.configMap != nil && chkc.Status.ConfigMapName != cmc.configMap.GetName() {
+		chkc.Status.ConfigMapName = cmc.configMap.GetName()
+	}
+
+	return false, nil
+}
+
+// detectConfigMapDrift detects if the ConfigMap has been manually modified
+func (r *ClickHouseKeeperConfigReconciler) detectConfigMapDrift(cm *corev1.ConfigMap, chkc *clickhousev1alpha1.ClickHouseKeeperConfig) bool {
+	// Check if immutable flag is still set
+	if cm.Immutable == nil || !*cm.Immutable {
+		return true
+	}
+
+	// Check managed-by label
+	labels := cm.GetLabels()
+	if labels == nil {
+		return true
+	}
+	if labels[constants.ManagedByLabel] != constants.ManagedByOperator {
+		return true
+	}
+
+	// Check last-applied annotation
+	annotations := cm.GetAnnotations()
+	if annotations == nil {
+		return true
+	}
+	if annotations[constants.LastAppliedAnnotation] != string(chkc.UID) {
+		return true
+	}
+
+	return false
 }
 
 // SetupWithManager sets up the controller with the Manager.
@@ -250,21 +314,18 @@ func (r *ClickHouseKeeperConfigReconciler) SetupWithManager(mgr ctrl.Manager) er
 				},
 				UpdateFunc: func(ue event.UpdateEvent) bool {
 					if ue.ObjectNew.GetResourceVersion() == ue.ObjectOld.GetResourceVersion() {
-						setupLog.Info("")
 						return false
 					}
 					if !reflect.DeepEqual(
 						ue.ObjectNew.(*corev1.ConfigMap).BinaryData,
 						ue.ObjectOld.(*corev1.ConfigMap).BinaryData,
 					) {
-						setupLog.Info("")
 						return true
 					}
 					if !reflect.DeepEqual(
 						ue.ObjectNew.(*corev1.ConfigMap).Data,
 						ue.ObjectOld.(*corev1.ConfigMap).Data,
 					) {
-						setupLog.Info("")
 						return true
 					}
 					return ue.ObjectNew.(*corev1.ConfigMap).Immutable != ue.ObjectOld.(*corev1.ConfigMap).Immutable

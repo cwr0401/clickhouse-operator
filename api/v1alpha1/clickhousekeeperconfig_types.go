@@ -61,7 +61,7 @@ type ClickHouseKeeperConfigSpec struct {
 	// Default value 10000.
 	// thread_pool_queue_size
 	// +kubebuilder:default=10000
-	// +optionaltempty"`
+	// +optional
 	ThreadPoolQueueSize uint `json:"threadPoolQueueSize,omitempty"`
 
 	// The maximum number of inbound connections.
@@ -168,7 +168,7 @@ type CoordinationSettings struct {
 	// Default is 100000.
 	// +kubebuilder:default=100000
 	// +optional
-	EservedLogItems uint64 `json:"eservedLogItems,omitempty"`
+	ReservedLogItems uint64 `json:"reservedLogItems,omitempty"`
 
 	// How many log items we have to collect to write new snapshot.
 	// Default is 100000.

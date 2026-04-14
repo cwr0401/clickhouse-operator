@@ -117,5 +117,5 @@ type Server struct {
 	Port            int    `xml:"port"`
 	CanBecomeLeader bool   `xml:"can_become_leader"`
 	Priority        int    `xml:"priority"`
-	StartAsFllower  bool   `xml:"start_as_fllower"`
+	StartAsFollower bool   `xml:"start_as_follower"`
 }
