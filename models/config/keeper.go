@@ -45,12 +45,13 @@ type ClickHouseKeeperConfig struct {
 	ListenHost []string `xml:"listen_host,omitempty"`
 
 	// logger
-	Logger Logger `xml:"logger"`
-
-	// openSSL
+	Logger *Logger `xml:"logger,omitempty"`
 
 	// keeper_server
-	KepperServer ClickHouseKeeperServerConfig `xml:"kepper_server"`
+	KeeperServer *ClickHouseKeeperServerConfig `xml:"keeper_server,omitempty"`
+
+	// openSSL
+	OpenSSL *OpenSSL `xml:"openSSL,omitempty"`
 }
 
 type ClickHouseKeeperServerConfig struct {
@@ -58,7 +59,9 @@ type ClickHouseKeeperServerConfig struct {
 	TcpPort uint `xml:"tcp_port"`
 
 	// Secure port for an SSL connection between client and keeper-server. 0 is disabled.
-	TcpPortSecure int `xml:"tcp_port_secure,omitempty"`
+	TcpPortSecure uint `xml:"tcp_port_secure,omitempty"`
+
+	ServerID uint `xml:"server_id"`
 
 	// storage_path
 	StoragePath string `xml:"storage_path,omitempty"`
@@ -71,10 +74,18 @@ type ClickHouseKeeperServerConfig struct {
 	// Default is "/var/lib/clickhouse/coordination/snapshots".
 	SnapshotStoragePath string `xml:"snapshot_storage_path,omitempty"`
 
-	RaftConfiguration RaftConfiguration `xml:"raft_configuration,omitempty"`
+	// Enable sanity hostname checks for cluster configuration
+	// Default is true.
+	HostnameChecksEnabled bool `xml:"hostname_checks_enabled"`
+
+	//
+	CoordinationSettings *CoordinationSettings `xml:"coordination_settings,omitempty"`
+
+	//
+	RaftConfiguration *RaftConfiguration `xml:"raft_configuration,omitempty"`
 }
 
-type RaftConfiguration struct {
+type CoordinationSettings struct {
 
 	// Min timeout for client session (ms) (default: 10000).
 	// min_session_timeout_ms
@@ -90,7 +101,7 @@ type RaftConfiguration struct {
 
 	// How often ClickHouse Keeper checks for dead sessions and removes them (ms) (default: 500).
 	// dead_session_check_period_ms
-	DeadSessionCheckPeriodMs uint64 `xml:"dead_session_check_period_ms"`
+	DeadSessionCheckPeriodMs uint64 `xml:"dead_session_check_period_ms,omitempty"`
 
 	// How often a ClickHouse Keeper leader will send heartbeats to followers (ms) (default: 500).
 	// heart_beat_interval_ms
@@ -114,61 +125,120 @@ type RaftConfiguration struct {
 
 	// Allow to forward write requests from followers to the leader (default: true).
 	// auto_forwarding
-	AutoForwarding bool `json:"auto_forwarding,omitempty"`
+	AutoForwarding bool `xml:"auto_forwarding"`
 
 	// Wait to finish internal connections and shutdown (ms) (default: 5000).
 	// shutdown_timeout
-	ShutdownTimeout uint64 `json:"shutdown_timeout,omitempty"`
+	ShutdownTimeout uint64 `xml:"shutdown_timeout,omitempty"`
 
 	// session_shutdown_timeout
 	// Default is 10000ms, How much time we will wait until sessions are closed during shutdown.
-	SessionShutdownTimeoutDuration uint64 `json:"sessionShutdownTimeoutDuration,omitempty"`
+	SessionShutdownTimeoutDuration uint64 `xml:"session_shutdown_timeout,omitempty"`
 
 	// startup_timeout
 	// Default is 180000ms, How much time we will wait until RAFT to start.
-	StartupTimeoutDuration uint64 `json:"startupTimeoutDuration,omitempty"`
+	StartupTimeoutDuration uint64 `xml:"startup_timeout,omitempty"`
 
 	// raft_logs_level
 	// Default is information, Log internal RAFT logs into main server log level. Valid values: 'trace', 'debug', 'information', 'warning', 'error', 'fatal', 'none'.
-	RaftLogsLevel LoggerLevel `json:"raftLogsLevel,omitempty"`
+	RaftLogsLevel LoggerLevel `xml:"raft_logs_level,omitempty"`
 
 	// How many log records to store in a single file (default: 100000).
 	// rotate_log_storage_interval
-	RotateLogStorageInterval uint64 `json:"rotateLogStorageInterval,omitempty"`
+	RotateLogStorageInterval uint64 `xml:"rotate_log_storage_interval,omitempty"`
 
 	// snapshots_to_keep
 	// Default is 3, How many compressed snapshots to keep on disk.
-	SnapshotsToKeep int `json:"snapshotsToKeep,omitempty"`
+	SnapshotsToKeep int `xml:"snapshotsToKeep,omitempty"`
 
 	// stale_log_gap
 	// Default is 10000, When node became stale and should receive snapshots from leader.
-	StaleLogGap uint64 `json:"staleLogGap,omitempty"`
+	StaleLogGap uint64 `xml:"snapshots_to_keep,omitempty"`
 
 	// fresh_log_gap,
 	// Default is 200, When node became fresh.
-	FreshLogGap uint64 `json:"freshLogGap,omitempty"`
+	FreshLogGap uint64 `xml:"fresh_log_gap,omitempty"`
 
 	// max_requests_batch_size,
 	// Default is 100, Max size of batch in requests count before it will be sent to RAFT.
-	MaxRequestsBatchSize uint64 `json:"maxRequestsBatchSize,omitempty"`
+	MaxRequestsBatchSize uint64 `xml:"max_requests_batch_size,omitempty"`
 
 	// quorum_reads
 	// Default is false, Execute read requests as writes through whole RAFT consesus with similar speed.
-	QuorumReads bool `json:"quorumReads,omitempty"`
+	QuorumReads bool `xml:"quorum_reads,omitempty"`
 
 	// force_sync
-	// Default is  true, Call fsync on each change in RAFT changelog.
-	ForceSync bool `json:"forceSync,omitempty"`
+	// Default is true, Call fsync on each change in RAFT changelog.
+	ForceSync bool `xml:"force_sync"`
 
 	// compress_logs
 	// Default is true, Write compressed coordination logs in ZSTD format.
-	CompressLogs bool `json:"compressLogs,omitempty"`
+	CompressLogs bool `xml:"compress_logs"`
 
 	// compress_snapshots_with_zstd_format
 	// Default is true, Write compressed snapshots in ZSTD format (instead of custom LZ4).
-	CompressSnapshotsWithZstdFormat bool `json:"compressSnapshotsWithZstdFormat,omitempty"`
+	CompressSnapshotsWithZstdFormat bool `xml:"compress_snapshots_with_zstd_format"`
 
 	// configuration_change_tries_count
 	// Default 20, How many times we will try to apply configuration change (add/remove server) to the cluster.
-	ConfigurationChangeTriesCount uint64 `json:"configurationChangeTriesCount,omitempty"`
+	ConfigurationChangeTriesCount uint64 `xml:"configuration_change_tries_count,omitempty"`
+}
+
+type RaftConfiguration struct {
+	// List of quorum nodes
+	Server []*KeeperRaftServer `xml:"server,omitempty"`
+}
+
+type KeeperRaftServer struct {
+	// Server identifier in a quorum.
+	ID uint `xml:"id"`
+
+	// Hostname where this server is placed.
+	Hostname string `xml:"hostname"`
+
+	// Port where this server listens for connections.
+	Port uint `xml:"port"`
+
+	// The only parameter for the whole quorum is secure,
+	// which enables encrypted connection for communication between quorum participants.
+	// Defaults is false.
+	Secure bool `xml:"secure,omitempty"`
+
+	// can_become_leader
+	// Default is true,  it will become a leader.
+	CanBecomeLeader bool `xml:"can_become_leader"`
+
+	// priority
+	// Default is 0, the priority of this server.
+	Priority int `xml:"priority,omitempty"`
+
+	// start_as_follower
+	// Default is false, it start as follower.
+	StartAsFollower bool `xml:"start_as_follower,omitempty"`
+}
+
+func CreateDefaultKeeperConfiguration() ClickHouseKeeperConfig {
+	return ClickHouseKeeperConfig{
+		XMLName: xml.Name{
+			Local: "clickhouse",
+		},
+		Logger: CreateDefaultLogger(),
+		KeeperServer: &ClickHouseKeeperServerConfig{
+			TcpPort:               9181,
+			ServerID:              1,
+			LogStoragePath:        "./keeper_log",
+			SnapshotStoragePath:   "./keeper_snapshot",
+			HostnameChecksEnabled: true,
+			RaftConfiguration: &RaftConfiguration{
+				Server: []*KeeperRaftServer{
+					{
+						ID:              1,
+						Hostname:        "localhost",
+						Port:            9234,
+						CanBecomeLeader: true,
+					},
+				},
+			},
+		},
+	}
 }

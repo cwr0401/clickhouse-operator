@@ -106,16 +106,19 @@ type OpenSSLConfig struct {
 	// This parameter is always recommended since it helps avoid problems both if the server caches the session and
 	// if the client requested caching.
 	// Default value: `${application.name}`
-	SessionIdContext string `xml:"sessionIdContext,omitempty"`
+	//  <!-- server only -->
+	string `xml:"sessionIdContext,omitempty"`
 
 	//
 	// The maximum number of sessions that the server caches.
 	// A value of 0 means unlimited sessions.
 	// Default is [1024\*20](https://github.com/ClickHouse/boringssl/blob/master/include/openssl/ssl.h#L1978).
+	//  <!-- server only -->
 	SessionCacheSize uint64 `xml:"sessionCacheSize,omitempty"`
 
 	// Time for caching the session on the server.
 	// Default is [2h](https://github.com/ClickHouse/boringssl/blob/master/include/openssl/ssl.h#L1926)
+	//  <!-- server only -->
 	SessionTimeout string `xml:"sessionTimeout,omitempty"`
 
 	// If enabled, verify that the certificate CN or SAN matches the peer hostname.
@@ -134,23 +137,15 @@ type OpenSSLConfig struct {
 	// Default is false.
 	RequireTLSv1_2 bool `xml:"requireTlSv1_2,omitempty"`
 
-	// Require a TLSv1.3 connection. Acceptable values: `true`, `false`.
-	// Default is true.
-	RequireTLSv1_3 bool `xml:"requireTlSv1_3,omitempty"`
-
-	// Activates OpenSSL FIPS mode. Supported if the library’s OpenSSL version supports FIPS.
-	// Default is false.
-	Fips bool `xml:"fips,omitempty"`
-
 	// Class (PrivateKeyPassphraseHandler subclass) that requests the passphrase for accessing the private key.
 	// For example: `<privateKeyPassphraseHandler>`, `<name>KeyFileHandler</name>`, `<options><password>test</password></options>`, `</privateKeyPassphraseHandler>`.
 	// Default is `KeyConsoleHandler`.
-	PrivateKeyPassphraseHandler PrivateKeyPassphraseHandler `xml:"privateKeyPassphraseHandler,omitempty"`
+	PrivateKeyPassphraseHandler *PrivateKeyPassphraseHandler `xml:"privateKeyPassphraseHandler,omitempty"`
 
 	// Class (a subclass of CertificateHandler) for verifying invalid certificates.
 	// For example: `<invalidCertificateHandler> <name>ConsoleCertificateHandler</name> </invalidCertificateHandler>` .
 	// Default is `ConsoleCertificateHandler`
-	InvalidCertificateHandler InvalidCertificateHandler `xml:"invalidCertificateHandler,omitempty"`
+	InvalidCertificateHandler *InvalidCertificateHandler `xml:"invalidCertificateHandler,omitempty"`
 
 	// Protocols that are not allowed to use.
 	// Default is "".
@@ -180,8 +175,21 @@ type InvalidCertificateHandler struct {
 type OpenSSL struct {
 	XMLName xml.Name `xml:"openSSL"`
 	// Server OpenSSL settings.
-	Server OpenSSLConfig `xml:"server,omitempty"`
+	Server *OpenSSLConfig `xml:"server,omitempty"`
 
 	// Client OpenSSL settings.
-	Client OpenSSLConfig `xml:"client,omitempty"`
+	Client *OpenSSLConfig `xml:"client,omitempty"`
+
+	// Activates OpenSSL FIPS mode. Supported if the library’s OpenSSL version supports FIPS.
+	// Default is false.
+	Fips bool `xml:"fips,omitempty"`
+}
+
+func CreateDefaultOpenSSL() *OpenSSL {
+	return &OpenSSL{
+		XMLName: xml.Name{
+			Local: "openSSL",
+		},
+	}
+
 }

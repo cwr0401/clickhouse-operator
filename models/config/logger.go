@@ -36,7 +36,7 @@ type Logger struct {
 	XMLName xml.Name `xml:"logger"`
 	// level
 	// Possible levels: none (turns off logging)、fatal、critical、error、warning、notice、information、debug、trace.
-	Level LoggerLevel `xml:"level"`
+	Level LoggerLevel `xml:"level,omitempty"`
 
 	// log
 	// Default is "/var/log/clickhouse-keeper/clickhouse-keeper.log"
@@ -52,19 +52,19 @@ type Logger struct {
 
 	// size
 	// Default is 100M,
-	Size uint64 `xml:"size,omitempty"`
+	Size string `xml:"size,omitempty"`
 
 	// compress
 	// Default is true,
-	Compress bool `xml:"compress,omitempty"`
+	Compress bool `xml:"compress"`
 
 	// count
-	// Default is 1,
+	// Default is 1.
 	Count int `xml:"count,omitempty"`
 
 	// flush
-	// Default is true,
-	Flush bool `xml:"flush,omitempty"`
+	// Default is true.
+	Flush bool `xml:"flush"`
 
 	// rotateOnOpen
 	// Default is false,
@@ -74,21 +74,21 @@ type Logger struct {
 	Console bool `xml:"console"`
 
 	// logger.formatting
-	Formatting LoggerFormatting `xml:"formatting,omitempty"`
+	Formatting *LoggerFormatting `xml:"formatting,omitempty"`
 
 	// levels
-	Levels LoggerLevels `xml:"levels,omitempty"`
+	Levels *LoggerLevels `xml:"levels,omitempty"`
 }
 
 type LoggerLevels struct {
 	ConfigReloader string `xml:"configReloader,omitempty"`
 
-	Logger []LoggerLevelsLogger `xml:"logger,omitempty"`
+	Logger []*LoggerLevelsLogger `xml:"logger,omitempty"`
 }
 
 type LoggerLevelsLogger struct {
-	Name  string `xml:"name,omitempty"`
-	Level string `xml:"level,omitempty"`
+	Name  string      `xml:"name,omitempty"`
+	Level LoggerLevel `xml:"level,omitempty"`
 }
 
 type LoggerFormatting struct {
@@ -96,7 +96,7 @@ type LoggerFormatting struct {
 	// Specify log format(for now, JSON only)
 	Type string `xml:"type,omitempty"`
 
-	Names JsonKeyNames `xml:"names,omitempty"`
+	Names *JsonKeyNames `xml:"names,omitempty"`
 }
 
 type JsonKeyNames struct {
@@ -125,5 +125,17 @@ type JsonKeyNames struct {
 	SourceFile string `xml:"source_file,omitempty"`
 
 	// SourceLine json key name, default is "source_line".
-	SourceLine int `xml:"source_line,omitempty"`
+	SourceLine string `xml:"source_line,omitempty"`
+}
+
+func CreateDefaultLogger() *Logger {
+	return &Logger{
+		XMLName: xml.Name{
+			Local: "logger",
+		},
+		Level:    LoggerLevelTrace,
+		Console:  true,
+		Compress: true,
+		Flush:    true,
+	}
 }

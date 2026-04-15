@@ -24,11 +24,11 @@ import (
 	"github.com/cwr0401/clickhouse-operator/utils"
 )
 
-func TestEmptyOpenSSL(t *testing.T) {
+func TestDefualtOpenSSL(t *testing.T) {
 	var confg = OpenSSL{
-		Client: OpenSSLConfig{
+		Client: &OpenSSLConfig{
 			PrivateKeyFile: "/tmp/openssl",
-			PrivateKeyPassphraseHandler: PrivateKeyPassphraseHandler{
+			PrivateKeyPassphraseHandler: &PrivateKeyPassphraseHandler{
 				Name: KeyFileHandler,
 				Options: utils.MapStringString{
 					"password": "test",
@@ -88,5 +88,4 @@ func TestOpenSSLConfigUnmarshal(t *testing.T) {
 	if err == nil {
 		fmt.Printf("%v\n", config)
 	}
-
 }

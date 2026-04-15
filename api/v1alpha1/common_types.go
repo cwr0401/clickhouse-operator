@@ -145,7 +145,7 @@ type JsonKeyNames struct {
 
 	// SourceLine json key name, default is "source_line".
 	// +optional
-	SourceLine int `json:"sourceLine,omitempty"`
+	SourceLine string `json:"sourceLine,omitempty"`
 }
 
 type OpenSSLConfig struct {
@@ -189,7 +189,7 @@ type OpenSSLConfig struct {
 	// or in file (resp. directory) specified by the environment variable `SSL_CERT_FILE` (resp. `SSL_CERT_DIR`).
 	// +kubebuilder:default=true
 	// +optional
-	LoadDefaultCAFile bool `json:"loadDefaultCAFile,omitempty"`
+	LoadDefaultCAFile bool `json:"loadDefaultCAFile"`
 
 	// Supported OpenSSL encryptions.
 	// Default is `ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH`.
@@ -251,12 +251,6 @@ type OpenSSLConfig struct {
 	// +optional
 	RequireTLSv1_2 bool `json:"requireTlSv12,omitempty"`
 
-	// Activates OpenSSL FIPS mode. Supported if the library’s OpenSSL version supports FIPS.
-	// Default is false.
-	// +kubebuilder:default=false
-	// +optional
-	Fips bool `json:"fips,omitempty"`
-
 	// Class (PrivateKeyPassphraseHandler subclass) that requests the passphrase for accessing the private key.
 	// For example: `<privateKeyPassphraseHandler>`, `<name>KeyFileHandler</name>`, `<options><password>test</password></options>`, `</privateKeyPassphraseHandler>`.
 	// Default is `KeyConsoleHandler`.
@@ -310,4 +304,10 @@ type OpenSSL struct {
 	// Client OpenSSL settings.
 	// +optional
 	Client OpenSSLConfig `json:"client,omitempty"`
+
+	// Activates OpenSSL FIPS mode. Supported if the library’s OpenSSL version supports FIPS.
+	// Default is false.
+	// +kubebuilder:default=false
+	// +optional
+	Fips bool `json:"fips,omitempty"`
 }
