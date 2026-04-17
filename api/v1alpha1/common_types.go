@@ -355,4 +355,10 @@ type OpenSSL struct {
 	// Client OpenSSL settings.
 	// +optional
 	Client OpenSSLConfig `json:"client,omitempty"`
+
+	// Activates OpenSSL FIPS mode. Supported if the library’s OpenSSL version supports FIPS.
+	// Default is false.
+	// +kubebuilder:default=false
+	// +optional
+	Fips bool `json:"fips,omitempty"`
 }

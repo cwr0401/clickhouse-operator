@@ -43,7 +43,7 @@ func ClickHouseToXML(ch keepermodel.ClickHouse) (string, error) {
 
 // SetOrUpdateKeeperConfigMapBinaryData updates ConfigMap with both JSON (BinaryData) and XML (Data) formats
 func SetOrUpdateKeeperConfigMapBinaryData(chkcs clickhousev1alpha1.ClickHouseKeeperConfigSpec, cm *corev1.ConfigMap) error {
-	cfg, err := utilencoding.JsonMarshalToBase64(chkcs)
+	cfg, err := utilencoding.JSONMarshalToBase64(chkcs)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func SetOrUpdateKeeperConfigMapBinaryData(chkcs clickhousev1alpha1.ClickHouseKee
 // CompareKeeperConfigSpecAndConfigMap compares ClickHouseKeeperConfigSpec with ConfigMap contents
 func CompareKeeperConfigSpecAndConfigMap(chkcs clickhousev1alpha1.ClickHouseKeeperConfigSpec, cm *corev1.ConfigMap) (bool, error) {
 	// First check JSON in BinaryData
-	expectedJson, err := utilencoding.JsonMarshalToBase64(chkcs)
+	expectedJson, err := utilencoding.JSONMarshalToBase64(chkcs)
 	if err != nil {
 		return false, err
 	}

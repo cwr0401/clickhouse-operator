@@ -17,8 +17,6 @@ limitations under the License.
 package controller
 
 import (
-	"context"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -37,15 +35,13 @@ import (
 
 var _ = Describe("configmapController", func() {
 	var (
-		ctx      context.Context
-		scheme   *runtime.Scheme
-		chkc     *clickhousev1alpha1.ClickHouseKeeperConfig
-		cm       *corev1.ConfigMap
-		testUID  types.UID
+		scheme  *runtime.Scheme
+		chkc    *clickhousev1alpha1.ClickHouseKeeperConfig
+		cm      *corev1.ConfigMap
+		testUID types.UID
 	)
 
 	BeforeEach(func() {
-		ctx = context.Background()
 		testUID = "test-uid-12345"
 
 		scheme = runtime.NewScheme()

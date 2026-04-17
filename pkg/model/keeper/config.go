@@ -2,6 +2,9 @@ package keeper
 
 import (
 	"encoding/xml"
+
+	"github.com/cwr0401/clickhouse-operator/pkg/model/logger"
+	"github.com/cwr0401/clickhouse-operator/pkg/model/openssl"
 )
 
 type ClickHouse struct {
@@ -15,6 +18,15 @@ type ClickHouse struct {
 	ListenHosts                      []string `xml:"listen_host"`
 	ListenTry                        bool     `xml:"listen_try"`
 	KeepAliveTimeout                 uint     `xml:"keep_alive_timeout"`
+
+		// logger
+	Logger *logger.Logger `xml:"logger,omitempty"`
+
+	// keeper_server
+	KeeperServer *KeeperServer `xml:"keeper_server,omitempty"`
+
+	// openSSL
+	OpenSSL *openssl.OpenSSL `xml:"openSSL,omitempty"`
 }
 
 type KeeperServer struct {

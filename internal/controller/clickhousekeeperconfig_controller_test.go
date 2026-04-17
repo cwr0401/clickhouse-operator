@@ -17,8 +17,6 @@ limitations under the License.
 package controller
 
 import (
-	"context"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -35,17 +33,15 @@ import (
 
 var _ = Describe("ClickHouseKeeperConfigReconciler", func() {
 	var (
-		ctx         context.Context
-		scheme      *runtime.Scheme
-		reconciler  *ClickHouseKeeperConfigReconciler
-		chkc        *clickhousev1alpha1.ClickHouseKeeperConfig
-		cm          *corev1.ConfigMap
-		testUID     types.UID
-		fakeClient  *fake.ClientBuilder
+		scheme     *runtime.Scheme
+		reconciler *ClickHouseKeeperConfigReconciler
+		chkc       *clickhousev1alpha1.ClickHouseKeeperConfig
+		cm         *corev1.ConfigMap
+		testUID    types.UID
+		fakeClient *fake.ClientBuilder
 	)
 
 	BeforeEach(func() {
-		ctx = context.Background()
 		testUID = "test-uid-67890"
 
 		scheme = runtime.NewScheme()
